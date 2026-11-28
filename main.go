@@ -7,6 +7,39 @@ import (
 	"strings"
 )
 
+type NixDrvResponse struct {
+    Derivations map[string]Derivation `json:"derivations"`
+    // Version     int                   `json:"version"`
+}
+
+type Derivation struct {
+	// Args            []string          `json:"args"`
+	// Builder         string            `json:"builder"`
+	// Env             map[string]string `json:"env"`
+	Inputs          Inputs            `json:"inputs"`
+	Name            string            `json:"name"`
+	Outputs         map[string]Output `json:"outputs"`
+	// System          string            `json:"system"`
+	// Version         int               `json:"version"`
+	// StructuredAttrs map[string]any    `json:"structuredAttrs,omitempty"`
+}
+
+type Inputs struct {
+	Drvs map[string]InputDrvInfo `json:"drvs"`
+	// Srcs []string                `json:"srcs"`
+}
+
+type InputDrvInfo struct {
+	// DynamicOutputs map[string]string `json:"dynamicOutputs"`
+	Outputs        []string          `json:"outputs"`
+}
+
+type Output struct {
+	Path   string `json:"path,omitempty"`   // Populated for regular built outputs
+	Hash   string `json:"hash,omitempty"`   // Populated for fixed-output derivations (FODs)
+	Method string `json:"method,omitempty"` // e.g., "flat" or "recursive"
+}
+
 func GetDrvPath(target string, isFlake bool, isSystem bool) (string, error) {
 	var cmd *exec.Cmd
 	if isFlake {
