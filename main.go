@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"encoding/json"
 	"io"
 	"os/exec"
 	"strings"
@@ -73,7 +74,7 @@ func MakeDrvStructure(drvPath string) (Derivation, error) {
 	var drvMap NixDrvResponse
 	err = json.Unmarshal(jsonData, &drvMap)
 	if err != nil {
-		return drvMap.Derivations[drvPath[11:]], fmt.Errorf("error unmarshalling derivation json data: %w", err)
+		return Derivation{}, fmt.Errorf("error unmarshalling derivation json data: %w", err)
 	}
 
 	return drvMap.Derivations[drvPath[11:]], nil
@@ -88,7 +89,7 @@ func IsOutputInStore(outPath string) bool {
 	return true
 }
 
-func IsOutputInCaches(outPath string, caches string, publicKeys string) (string, error) {
+func IsOutputInCaches(outPath, caches, publicKeys string) (string, error) {
 	cmd := exec.Command("nix", "build", "--dry-run", "/nix/store/" + outPath,
 	"--option", "substituters", caches,
 	"--option", "trusted-public-keys", publicKeys)
@@ -125,7 +126,7 @@ func IsOutputInCaches(outPath string, caches string, publicKeys string) (string,
 	}
 }
 
-func BuildDerivation(drvPath string, specificOutput string, caches string, publicKeys string) error {
+func BuildDerivation(drvPath, specificOutput, caches, publicKeys string) error {
 	cmd := exec.Command("nix", "build", drvPath + "^" + specificOutput,
 	"--option", "subtituters", caches,
 	"--option", "trusted-public-keys", publicKeys)
