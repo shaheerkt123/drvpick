@@ -128,7 +128,7 @@ func IsOutputInCaches(outPath, caches, publicKeys string) (string, error) {
 
 func BuildDerivation(drvPath, specificOutput, caches, publicKeys string) error {
 	cmd := exec.Command("nix", "build", drvPath + "^" + specificOutput,
-	"--option", "subtituters", caches,
+	"--option", "substituters", caches,
 	"--option", "trusted-public-keys", publicKeys)
 
 	_, err := cmd.Output()
