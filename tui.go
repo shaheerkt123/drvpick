@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -63,5 +66,99 @@ func (m *model) redraw() {
 	for _, r := range m.roots {
 		walk(r)
 	}
+}
+
+func (m *model) scroll() {
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	} else if m.cursor >= m.offset+m.height {
+		m.offset = m.cursor - m.height + 1
+	}
+}
+
+func (m model) Init() tea.Cmd {
+	return nil
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.height = msg.Height - 1
+
+	case tea.KeyPressMsg:
+		n := m.visible[m.cursor]
+		switch msg.String() {
+		case "up", "k":
+			m.cursor = max(0, m.cursor-1)
+		case "down", "j":
+			m.cursor = min(len(m.visible)-1, m.cursor+1)
+		case "right", "l", "enter":
+			if len(n.children) > 0 && !n.expanded && n.loaded {
+				n.expanded = true
+				m.redraw()
+				return m, m.evalGrandChildren(n) // fire evals for unloaded kids
+			}
+		case "left", "h":
+			if n.expanded {
+				n.expanded = false
+				m.redraw()
+			} else if n.parent != nil {
+				m.cursor = slices.Index(m.visible, n.parent)
+			}
+
+		case "i":
+			m.visible[m.cursor].Installing = true
+
+			return m, m.installNode(m.visible[m.cursor])
+		case "q", "ctrl+c":
+			return m, tea.Quit
+		}
+		m.scroll()
+
+	case evalMsg:
+		if msg.err != nil {
+			fmt.Printf("error when evaluating nodes: %v", msg.err)
+			tea.Quit()
+		}
+		m.redraw()
+		// apply directly to msg.n: set data, build stub children, rebuild()
+	}
+	return m, nil
+}
+
+func (m model) View() tea.View {
+	help := "l/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  ctrl+c/q Back"
+	s := ""
+	var printable []*node
+	if len(m.visible) > m.offset+m.height {
+		printable = m.visible[m.offset : m.offset+m.height]
+	} else {
+		printable = m.visible[m.offset:]
+	}
+
+	for i, node := range printable {
+		cursorColor := ""
+		cursorColorReset := ""
+		if m.cursor == m.offset+i {
+			cursorColor = "\033[47;30m" // black text and white background
+			cursorColorReset = "\033[0m"
+		}
+		cacheString := ""
+		if node.data.isInStore {
+			cacheString = "[store]"
+		} else if node.data.isInCaches {
+			cacheString = "[caches]" + " " + node.data.size
+		} else {
+			cacheString = "[build]"
+		}
+
+		loading := ""
+		if !node.loaded {
+			loading = " " + "Loading..."
+		}
+
+		s += strings.Repeat("  ", node.depth) + cursorColor + node.data.name + cacheString + cursorColorReset + loading + "\n"
+	}
+	return tea.NewView("\n" + s + help)
 }
 
