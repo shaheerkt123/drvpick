@@ -1,9 +1,26 @@
 package main
 
 import (
+	"flag"
 	"log"
 
+	tea "charm.land/bubbletea/v2"
 )
+
+func main() {
+	target, isFlake, isSystem, caches, publicKeys := getFlags()
+	drvPath, err := GetDrvPath(target, isFlake, isSystem)
+	if err != nil {
+		log.Fatalf("error evaluating nix: %v", err)
+	}
+
+	m := newModel(drvPath, target, caches, publicKeys, isFlake, isSystem)
+
+	p := tea.NewProgram(m)
+	if _, err := p.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
 
 func getFlags() (string, bool, bool, string, string) {
 	isSystem := flag.Bool("nixos", false, "specify if the nix code is a nixos")
@@ -20,4 +37,3 @@ func getFlags() (string, bool, bool, string, string) {
 	}
 	return target, *isFlake, *isSystem, *caches, *publicKeys
 }
-
