@@ -5,13 +5,5 @@ import (
 
 )
 
-type node struct {
-	data     DrvData
-	parent   *node
-	children []*node
-	expanded bool
-	depth    int
-	loaded bool
-	isInstalling bool
 }
 

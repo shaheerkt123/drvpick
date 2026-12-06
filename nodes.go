@@ -7,6 +7,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+type node struct {
+	data       DrvData
+	parent     *node
+	children   []*node
+	expanded   bool
+	depth      int
+	loaded     bool
+	Installing bool
+}
+
 func createRootNode(drvPath, caches, publicKeys string) *node {
 	var err error
 	rootDrvData, err := EvaluateDrv(drvPath, "out", caches, publicKeys)
@@ -14,12 +24,12 @@ func createRootNode(drvPath, caches, publicKeys string) *node {
 		log.Fatalf("error evaluating root derivarion: %v", err)
 	}
 
-	rootNode := node {
-		data     : *rootDrvData,
-		parent   : nil,
-		children : make([]*node, 0, 20),
-		expanded : false,
-		depth    : 0,
+	rootNode := node{
+		data:     *rootDrvData,
+		parent:   nil,
+		children: make([]*node, 0, 20),
+		expanded: false,
+		depth:    0,
 	}
 
 	for drvPath, outputs := range rootDrvData.inputs {
@@ -28,13 +38,14 @@ func createRootNode(drvPath, caches, publicKeys string) *node {
 			if err != nil {
 				log.Fatalf("error evaluating derivarion: %v", err)
 			}
-			childNode := node {
-				data     : *childDrv,
-				parent   : &rootNode,
-				children : make([]*node, 0, 20),
-				expanded : false,
-				depth    : rootNode.depth + 1,
-				loaded: false,
+			childNode := node{
+				data:       *childDrv,
+				parent:     &rootNode,
+				children:   make([]*node, 0, 20),
+				expanded:   false,
+				depth:      rootNode.depth + 1,
+				loaded:     false,
+				Installing: false,
 			}
 			rootNode.children = append(rootNode.children, &childNode)
 		}
@@ -56,24 +67,24 @@ func (m model) evalGrandChildren(parantNode *node) tea.Cmd {
 				for _, output := range outputs {
 					drvData, err := EvaluateDrv(drvPath, output, m.flags.caches, m.flags.publicKeys)
 					if err != nil {
-						return evalMsg{ err: fmt.Errorf("error evaluating derivation: %w", err) }
+						return evalMsg{err: fmt.Errorf("error evaluating derivation: %w", err)}
 					}
 
-					grandChildNode := node {
-						data     : *drvData,
-						parent   : childNode,
-						expanded : false,
-						children: make([]*node, 0, 20),
-						depth    : childNode.depth + 1,
-						loaded: false,
-						isInstalling: false,
+					grandChildNode := node{
+						data:       *drvData,
+						parent:     childNode,
+						expanded:   false,
+						children:   make([]*node, 0, 20),
+						depth:      childNode.depth + 1,
+						loaded:     false,
+						Installing: false,
 					}
 					childNode.children = append(childNode.children, &grandChildNode)
 				}
 			}
 			childNode.loaded = true
 		}
-		return evalMsg{ err : err }
+		return evalMsg{err: err}
 	}
 }
 
