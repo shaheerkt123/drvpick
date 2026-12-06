@@ -88,3 +88,16 @@ func (m model) evalGrandChildren(parantNode *node) tea.Cmd {
 	}
 }
 
+func (m model) installNode(n *node) tea.Cmd {
+	return func() tea.Msg {
+		var err error
+		drvPath := n.data.drvPath
+		drvOutput := n.data.output
+		err = BuildDerivation(drvPath, drvOutput, m.flags.caches, m.flags.publicKeys)
+		if err != nil {
+			fmt.Printf("error building drv from node: %v", err)
+			return tea.Quit
+		}
+		return evalMsg{err: err}
+	}
+}
