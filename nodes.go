@@ -70,7 +70,9 @@ func evalGrandChildren(parentNode *node, flags flags) tea.Cmd {
 
 func evaluateParent(parentNode *node, flags flags) tea.Cmd {
 	var cmds []tea.Cmd
-	cmds = append(cmds, func() tea.Msg { return parentMsg{parent: parentNode, children: len(parentNode.data.inputs)} })
+	cmds = append(cmds, func() tea.Msg {
+		return parentMsg{parent: parentNode, children: getChildNodeAmount(parentNode.data.inputs)}
+	})
 
 	for drvPath, outputs := range parentNode.data.inputs {
 		for _, output := range outputs {
@@ -99,6 +101,17 @@ func evaluateChild(parentNode *node, flags flags, drvPath, output string) tea.Cm
 		}
 		return evalMsg{parent: parentNode, child: &childNode, err: err}
 	}
+}
+
+func getChildNodeAmount(inputs map[string][]string) int {
+	total := 0
+	for _, value := range inputs {
+		for range value {
+			total++
+		}
+	}
+
+	return total
 }
 
 func (m model) installNode(node *node) tea.Cmd {
