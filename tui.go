@@ -161,4 +161,3 @@ func (m model) View() tea.View {
 	}
 	return tea.NewView("\n" + s + help)
 }
-

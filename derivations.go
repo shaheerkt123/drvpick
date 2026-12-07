@@ -1,25 +1,25 @@
 package main
 
 import (
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
 )
 
 type NixDrvResponse struct {
-    Derivations map[string]Derivation `json:"derivations"`
-    // Version     int                   `json:"version"`
+	Derivations map[string]Derivation `json:"derivations"`
+	// Version     int                   `json:"version"`
 }
 
 type Derivation struct {
 	// Args            []string          `json:"args"`
 	// Builder         string            `json:"builder"`
 	// Env             map[string]string `json:"env"`
-	Inputs          Inputs            `json:"inputs"`
-	Name            string            `json:"name"`
-	Outputs         map[string]Output `json:"outputs"`
+	Inputs  Inputs            `json:"inputs"`
+	Name    string            `json:"name"`
+	Outputs map[string]Output `json:"outputs"`
 	// System          string            `json:"system"`
 	// Version         int               `json:"version"`
 	// StructuredAttrs map[string]any    `json:"structuredAttrs,omitempty"`
@@ -32,7 +32,7 @@ type Inputs struct {
 
 type InputDrvInfo struct {
 	// DynamicOutputs map[string]string `json:"dynamicOutputs"`
-	Outputs        []string          `json:"outputs"`
+	Outputs []string `json:"outputs"`
 }
 
 type Output struct {
@@ -48,7 +48,7 @@ type DrvData struct {
 	size       string
 	drvPath    string
 	inputs     map[string][]string
-	output string
+	output     string
 }
 
 func GetDrvPath(target string, isFlake bool, isSystem bool) (string, error) {
@@ -66,7 +66,7 @@ func GetDrvPath(target string, isFlake bool, isSystem bool) (string, error) {
 			cmd = exec.Command("nix-instantiate", "-E", "with import <nixpkgs> {}; callPackage "+target+" {}")
 		}
 	}
-	output, err  := cmd.Output()
+	output, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("failed to intstantiate nix code: %w", err)
 	}
@@ -80,16 +80,16 @@ func EvaluateDrv(drvPath, output, caches, publicKeys string) (*DrvData, error) {
 		return nil, fmt.Errorf("error making derivation structure of (%s): %w", drvPath, err)
 	}
 
-	drvData := DrvData {
-		name: drv.Name,
-		drvPath: drvPath,
-		output: output,
-		isInStore: false,
+	drvData := DrvData{
+		name:       drv.Name,
+		drvPath:    drvPath,
+		output:     output,
+		isInStore:  false,
 		isInCaches: false,
-		inputs: make(map[string][]string),
+		inputs:     make(map[string][]string),
 	}
 
-// Safely check output path
+	// Safely check output path
 	if outObj, ok := drv.Outputs[output]; ok && outObj.Path != "" {
 		if IsOutputInStore(outObj.Path) {
 			drvData.isInStore = true
@@ -98,7 +98,7 @@ func EvaluateDrv(drvPath, output, caches, publicKeys string) (*DrvData, error) {
 			drvData.size = size
 		}
 	}
-	
+
 	// Ensure input paths include /nix/store/ prefix
 	for derivation, info := range drv.Inputs.Drvs {
 		fullInputPath := derivation
@@ -128,7 +128,7 @@ func MakeDrvStructure(drvPath string) (Derivation, error) {
 }
 
 func IsOutputInStore(outPath string) bool {
-	cmd := exec.Command("nix", "path-info", "/nix/store/" + outPath)
+	cmd := exec.Command("nix", "path-info", "/nix/store/"+outPath)
 	_, err := cmd.Output()
 	if err != nil {
 		return false
@@ -137,10 +137,10 @@ func IsOutputInStore(outPath string) bool {
 }
 
 func IsOutputInCaches(outPath, caches, publicKeys string) (string, error) {
-	cmd := exec.Command("nix", "build", "--dry-run", "/nix/store/" + outPath,
-	"--option", "substituters", caches,
-	"--option", "trusted-public-keys", publicKeys)
-	
+	cmd := exec.Command("nix", "build", "--dry-run", "/nix/store/"+outPath,
+		"--option", "substituters", caches,
+		"--option", "trusted-public-keys", publicKeys)
+
 	pipe, err := cmd.StderrPipe()
 	if err != nil {
 		return "", fmt.Errorf("error creating pipe: %w", err)
@@ -167,18 +167,17 @@ func IsOutputInCaches(outPath, caches, publicKeys string) (string, error) {
 	end := strings.Index(outputString, ")")
 
 	if start != -1 && end > start {
-		return outputString[start:end+1], nil
+		return outputString[start : end+1], nil
 	} else {
 		return "", fmt.Errorf("not in the caches")
 	}
 }
 
 func BuildDerivation(drvPath, specificOutput, caches, publicKeys string) error {
-	cmd := exec.Command("nix", "build", drvPath + "^" + specificOutput,
-	"--option", "substituters", caches,
-	"--option", "trusted-public-keys", publicKeys)
+	cmd := exec.Command("nix", "build", drvPath+"^"+specificOutput,
+		"--option", "substituters", caches,
+		"--option", "trusted-public-keys", publicKeys)
 
 	_, err := cmd.Output()
 	return err
-} 
-
+}

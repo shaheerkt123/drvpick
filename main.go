@@ -2,18 +2,21 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 
 	tea "charm.land/bubbletea/v2"
 )
 
 func main() {
+	fmt.Println("Evaluating the nix code...")
 	target, isFlake, isSystem, caches, publicKeys := getFlags()
 	drvPath, err := GetDrvPath(target, isFlake, isSystem)
 	if err != nil {
 		log.Fatalf("error evaluating nix: %v", err)
 	}
 
+	fmt.Println("Starting Tui...")
 	m := newModel(drvPath, target, caches, publicKeys, isFlake, isSystem)
 
 	p := tea.NewProgram(m)
