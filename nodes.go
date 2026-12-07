@@ -56,48 +56,60 @@ func createRootNode(drvPath, caches, publicKeys string) *node {
 	return &rootNode
 }
 
-func (m model) evalGrandChildren(parantNode *node) tea.Cmd {
+func evalGrandChildren(parentNode *node, flags flags) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, childNode := range parentNode.children {
+		if childNode.loaded {
+			continue
+		} else {
+			cmds = append(cmds, evaluateParent(childNode, flags))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func evaluateParent(parentNode *node, flags flags) tea.Cmd {
+	var cmds []tea.Cmd
+	cmds = append(cmds, func() tea.Msg { return parentMsg{parent: parentNode, children: len(parentNode.data.inputs)} })
+
+	for drvPath, outputs := range parentNode.data.inputs {
+		for _, output := range outputs {
+			cmds = append(cmds, evaluateChild(parentNode, flags, drvPath, output))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func evaluateChild(parentNode *node, flags flags, drvPath, output string) tea.Cmd {
 	return func() tea.Msg {
 		var err error
-		for _, childNode := range parantNode.children {
-			if childNode.loaded {
-				continue
-			}
-			for drvPath, outputs := range childNode.data.inputs {
-				for _, output := range outputs {
-					drvData, err := EvaluateDrv(drvPath, output, m.flags.caches, m.flags.publicKeys)
-					if err != nil {
-						return evalMsg{err: fmt.Errorf("error evaluating derivation: %w", err)}
-					}
-
-					grandChildNode := node{
-						data:       *drvData,
-						parent:     childNode,
-						expanded:   false,
-						children:   make([]*node, 0, 20),
-						depth:      childNode.depth + 1,
-						loaded:     false,
-						Installing: false,
-					}
-					childNode.children = append(childNode.children, &grandChildNode)
-				}
-			}
-			childNode.loaded = true
+		drvData, err := EvaluateDrv(drvPath, output, flags.caches, flags.publicKeys)
+		if err != nil {
+			return evalMsg{err: fmt.Errorf("error evaluating derivation: %w", err)}
 		}
-		return evalMsg{err: err}
+
+		childNode := node{
+			data:       *drvData,
+			parent:     parentNode,
+			expanded:   false,
+			children:   make([]*node, 0, 20),
+			depth:      parentNode.depth + 1,
+			loaded:     false,
+			Installing: false,
+		}
+		return evalMsg{parent: parentNode, child: &childNode, err: err}
 	}
 }
 
-func (m model) installNode(n *node) tea.Cmd {
+func (m model) installNode(node *node) tea.Cmd {
 	return func() tea.Msg {
 		var err error
-		drvPath := n.data.drvPath
-		drvOutput := n.data.output
+		drvPath := node.data.drvPath
+		drvOutput := node.data.output
 		err = BuildDerivation(drvPath, drvOutput, m.flags.caches, m.flags.publicKeys)
 		if err != nil {
-			fmt.Printf("error building drv from node: %v", err)
-			return tea.Quit
+			return installMsg{err: fmt.Errorf("error building drv from node: %v", err)}
 		}
-		return evalMsg{err: err}
+		return installMsg{err: err, node: node}
 	}
 }

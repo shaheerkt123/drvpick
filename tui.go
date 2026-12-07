@@ -8,17 +8,30 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+type parentMsg struct {
+	children int
+	parent   *node
+}
+
 type evalMsg struct {
+	err    error
+	parent *node
+	child  *node
+}
+
+type installMsg struct {
 	err error
+	node *node
 }
 
 type model struct {
-	roots   []*node
-	visible []*node // rebuilt after any expand/collapse/load
-	cursor  int
-	offset  int // scroll
-	height  int
-	flags   flags
+	roots        []*node
+	visible      []*node // rebuilt after any expand/collapse/load
+	cursor       int
+	offset       int // scroll
+	height       int
+	flags        flags
+	pendingEvals map[*node]int
 }
 
 type flags struct {
@@ -46,6 +59,7 @@ func newModel(drvPath, target, caches, publicKeys string, isFlake, isSystem bool
 			isFlake:    isFlake,
 			isSystem:   isSystem,
 		},
+		pendingEvals: make(map[*node]int),
 	}
 
 	m.redraw()
@@ -96,7 +110,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if len(n.children) > 0 && !n.expanded && n.loaded {
 				n.expanded = true
 				m.redraw()
-				return m, m.evalGrandChildren(n) // fire evals for unloaded kids
+				return m, evalGrandChildren(n, m.flags) // fire evals for unloaded kids
 			}
 		case "left", "h":
 			if n.expanded {
@@ -115,11 +129,38 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.scroll()
 
+	case parentMsg:
+		m.pendingEvals[msg.parent] = msg.children
+
+	case installMsg:
+		if msg.err != nil {
+			fmt.Printf("error when installing nodes: %v", msg.err)
+			return m, tea.Quit
+		} else {
+			msg.node.Installing = false
+		}
+
 	case evalMsg:
 		if msg.err != nil {
 			fmt.Printf("error when evaluating nodes: %v", msg.err)
-			tea.Quit()
+			return m, tea.Quit
 		}
+
+		if msg.parent != nil {
+			msg.parent.children = append(msg.parent.children, msg.child)
+			pending, found := m.pendingEvals[msg.parent]
+			if found {
+				if pending == 1 {
+					msg.parent.loaded = true
+				} else {
+					m.pendingEvals[msg.parent] = pending - 1
+				}
+			} else {
+				fmt.Printf("orphan node!")
+				tea.Quit()
+			}
+		}
+
 		m.redraw()
 		// apply directly to msg.n: set data, build stub children, rebuild()
 	}
@@ -127,7 +168,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() tea.View {
-	help := "l/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  ctrl+c/q Back"
+	help := "k/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  ctrl+c/q Back"
 	s := ""
 	var printable []*node
 	if len(m.visible) > m.offset+m.height {
