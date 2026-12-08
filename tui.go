@@ -110,7 +110,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if len(n.children) > 0 && !n.expanded && n.loaded {
 				n.expanded = true
 				m.redraw()
-				return m, evalGrandChildren(n, m.flags) // fire evals for unloaded kids
+				return m, evalParents(n)
 			}
 		case "left", "h":
 			if n.expanded {
@@ -132,6 +132,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case parentMsg:
 		m.pendingEvals[msg.parent] = msg.children
 
+		var cmds []tea.Cmd
+		for drvPath, outputs := range msg.parent.data.inputs {
+			for _, output := range outputs {
+				cmds = append(cmds, evaluateChild(msg.parent, m.flags, drvPath, output))
+			}
+		}
+		return m, tea.Batch(cmds...)
+
 	case installMsg:
 		if msg.err != nil {
 			fmt.Printf("error when installing nodes: %v", msg.err)
@@ -150,7 +158,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.parent.children = append(msg.parent.children, msg.child)
 			pending, found := m.pendingEvals[msg.parent]
 			if found {
-				if pending == 1 {
+				if pending <= 1 {
 					msg.parent.loaded = true
 				} else {
 					m.pendingEvals[msg.parent] = pending - 1

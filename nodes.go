@@ -56,27 +56,18 @@ func createRootNode(drvPath, caches, publicKeys string) *node {
 	return &rootNode
 }
 
-func evalGrandChildren(parentNode *node, flags flags) tea.Cmd {
+func evalParents(grandParentNode *node) tea.Cmd {
 	var cmds []tea.Cmd
-	for _, childNode := range parentNode.children {
-		if childNode.loaded {
+	for _, parentNode := range grandParentNode.children {
+		if parentNode.loaded {
 			continue
 		} else {
-			cmds = append(cmds, evaluateParent(childNode, flags))
-		}
-	}
-	return tea.Batch(cmds...)
-}
-
-func evaluateParent(parentNode *node, flags flags) tea.Cmd {
-	var cmds []tea.Cmd
-	cmds = append(cmds, func() tea.Msg {
-		return parentMsg{parent: parentNode, children: getChildNodeAmount(parentNode.data.inputs)}
-	})
-
-	for drvPath, outputs := range parentNode.data.inputs {
-		for _, output := range outputs {
-			cmds = append(cmds, evaluateChild(parentNode, flags, drvPath, output))
+			cmds = append(cmds, func() tea.Msg {
+				return parentMsg{
+					parent:   parentNode,
+					children: getChildNodeAmount(parentNode.data.inputs),
+				}
+			})
 		}
 	}
 	return tea.Batch(cmds...)
