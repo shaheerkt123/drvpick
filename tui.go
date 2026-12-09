@@ -43,23 +43,17 @@ type flags struct {
 	isSystem   bool
 }
 
-func newModel(drvPath, target, caches, publicKeys string, isFlake, isSystem bool) tea.Model {
+func newModel(drvPath string, flags flags) tea.Model {
 
-	rootNode := createRootNode(drvPath, caches, publicKeys)
+	rootNode := createRootNode(drvPath, flags)
 
 	m := model{
-		roots:   []*node{rootNode},
-		visible: make([]*node, 0, 50),
-		cursor:  0,
-		offset:  0,
-		height:  50,
-		flags: flags{
-			target:     target,
-			caches:     caches,
-			publicKeys: publicKeys,
-			isFlake:    isFlake,
-			isSystem:   isSystem,
-		},
+		roots:        []*node{rootNode},
+		visible:      make([]*node, 0, 50),
+		cursor:       0,
+		offset:       0,
+		height:       50,
+		flags:        flags,
 		pendingEvals: make(map[*node]int),
 	}
 
@@ -178,7 +172,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		m.redraw()
-		// apply directly to msg.n: set data, build stub children, rebuild()
 	}
 	return m, nil
 }

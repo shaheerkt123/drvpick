@@ -51,19 +51,19 @@ type DrvData struct {
 	output     string
 }
 
-func GetDrvPath(target string, isFlake bool, isSystem bool) (string, error) {
+func GetDrvPath(flags flags) (string, error) {
 	var cmd *exec.Cmd
-	if isFlake {
-		if isSystem {
-			cmd = exec.Command("nix", "eval", "--raw", target+".config.system.build.toplevel.drvPath")
+	if flags.isFlake {
+		if flags.isSystem {
+			cmd = exec.Command("nix", "eval", "--raw", flags.target+".config.system.build.toplevel.drvPath")
 		} else {
-			cmd = exec.Command("nix", "eval", "--raw", target+".drvPath")
+			cmd = exec.Command("nix", "eval", "--raw", flags.target+".drvPath")
 		}
 	} else {
-		if isSystem {
-			cmd = exec.Command("nix-instantiate", "<nixpkgs/nixos>", "-A", "system", "-I", "nixos-config="+target)
+		if flags.isSystem {
+			cmd = exec.Command("nix-instantiate", "<nixpkgs/nixos>", "-A", "system", "-I", "nixos-config="+flags.target)
 		} else {
-			cmd = exec.Command("nix-instantiate", "-E", "with import <nixpkgs> {}; callPackage "+target+" {}")
+			cmd = exec.Command("nix-instantiate", "-E", "with import <nixpkgs> {}; callPackage "+flags.target+" {}")
 		}
 	}
 	output, err := cmd.Output()
@@ -74,7 +74,7 @@ func GetDrvPath(target string, isFlake bool, isSystem bool) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
-func EvaluateDrv(drvPath, output, caches, publicKeys string) (*DrvData, error) {
+func EvaluateDrv(drvPath, output string, flags flags) (*DrvData, error) {
 	drv, err := MakeDrvStructure(drvPath)
 	if err != nil {
 		return nil, fmt.Errorf("error making derivation structure of (%s): %w", drvPath, err)
@@ -93,7 +93,7 @@ func EvaluateDrv(drvPath, output, caches, publicKeys string) (*DrvData, error) {
 	if outObj, ok := drv.Outputs[output]; ok && outObj.Path != "" {
 		if IsOutputInStore(outObj.Path) {
 			drvData.isInStore = true
-		} else if size, err := IsOutputInCaches(outObj.Path, caches, publicKeys); err == nil {
+		} else if size, err := outputCacheSize(outObj.Path, flags); err == nil {
 			drvData.isInCaches = true
 			drvData.size = size
 		}
@@ -136,10 +136,10 @@ func IsOutputInStore(outPath string) bool {
 	return true
 }
 
-func IsOutputInCaches(outPath, caches, publicKeys string) (string, error) {
+func outputCacheSize(outPath string, flags flags) (string, error) {
 	cmd := exec.Command("nix", "build", "--dry-run", "/nix/store/"+outPath,
-		"--option", "substituters", caches,
-		"--option", "trusted-public-keys", publicKeys)
+		"--option", "substituters", flags.caches,
+		"--option", "trusted-public-keys", flags.publicKeys)
 
 	pipe, err := cmd.StderrPipe()
 	if err != nil {
@@ -173,10 +173,10 @@ func IsOutputInCaches(outPath, caches, publicKeys string) (string, error) {
 	}
 }
 
-func BuildDerivation(drvPath, specificOutput, caches, publicKeys string) error {
+func BuildDerivation(drvPath, specificOutput string, flags flags) error {
 	cmd := exec.Command("nix", "build", drvPath+"^"+specificOutput,
-		"--option", "substituters", caches,
-		"--option", "trusted-public-keys", publicKeys)
+		"--option", "substituters", flags.caches,
+		"--option", "trusted-public-keys", flags.publicKeys)
 
 	_, err := cmd.Output()
 	return err

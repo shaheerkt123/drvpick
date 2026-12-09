@@ -13,15 +13,15 @@ const maxConcurrentEvals = 10
 var evalQueue = make(chan struct{}, maxConcurrentEvals)
 
 func main() {
-	target, isFlake, isSystem, caches, publicKeys := getFlags()
+	flags := getFlags()
 	fmt.Println("Evaluating the nix code...")
-	drvPath, err := GetDrvPath(target, isFlake, isSystem)
+	drvPath, err := GetDrvPath(flags)
 	if err != nil {
 		log.Fatalf("error evaluating nix: %v", err)
 	}
 
 	fmt.Println("making model...")
-	m := newModel(drvPath, target, caches, publicKeys, isFlake, isSystem)
+	m := newModel(drvPath, flags)
 
 	fmt.Println("Starting Tui...")
 	p := tea.NewProgram(m)
@@ -33,7 +33,7 @@ func main() {
 	}
 }
 
-func getFlags() (string, bool, bool, string, string) {
+func getFlags() flags {
 	isSystem := flag.Bool("nixos", false, "specify if the nix code is a nixos")
 	isFlake := flag.Bool("flake", false, "specify if the nix code is a flake")
 	caches := flag.String("c", "https://cache.nixos.org", "specify caches as a single string splitted by space")
@@ -46,5 +46,11 @@ func getFlags() (string, bool, bool, string, string) {
 	if target == "" {
 		log.Fatal("please provide Nix target")
 	}
-	return target, *isFlake, *isSystem, *caches, *publicKeys
+	return flags{
+		target:     target,
+		caches:     *caches,
+		publicKeys: *publicKeys,
+		isFlake:    *isFlake,
+		isSystem:   *isSystem,
+	}
 }

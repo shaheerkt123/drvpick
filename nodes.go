@@ -8,7 +8,7 @@ import (
 )
 
 type node struct {
-	data       DrvData
+	data       *DrvData
 	parent     *node
 	children   []*node
 	expanded   bool
@@ -17,20 +17,20 @@ type node struct {
 	Installing bool
 }
 
-func createRootNode(drvPath, caches, publicKeys string) *node {
+func createRootNode(drvPath string, flags flags) *node {
 	var err error
-	rootDrvData, err := EvaluateDrv(drvPath, "out", caches, publicKeys)
+	rootDrvData, err := EvaluateDrv(drvPath, "out", flags)
 	if err != nil {
 		log.Fatalf("error evaluating root derivarion: %v", err)
 	}
 
 	rootNode := node{
-		data:     *rootDrvData,
-		parent:   nil,
-		children: make([]*node, 0, 20),
-		expanded: false,
-		depth:    0,
-		loaded: false,
+		data:       rootDrvData,
+		parent:     nil,
+		children:   make([]*node, 0, 20),
+		expanded:   false,
+		depth:      0,
+		loaded:     false,
 		Installing: false,
 	}
 	return &rootNode
@@ -41,7 +41,7 @@ func (m model) makeRootsParents() tea.Cmd {
 	for _, root := range m.roots {
 		cmds = append(cmds, func() tea.Msg {
 			return parentMsg{
-				parent: root,
+				parent:   root,
 				children: getChildNodeAmount(root.data.inputs),
 			}
 		})
@@ -72,13 +72,13 @@ func (parentNode *node) evaluateChild(drvPath, output string, flags flags) tea.C
 
 		defer func() { <-evalQueue }()
 		var err error
-		drvData, err := EvaluateDrv(drvPath, output, flags.caches, flags.publicKeys)
+		drvData, err := EvaluateDrv(drvPath, output, flags)
 		if err != nil {
 			return evalMsg{err: fmt.Errorf("error evaluating derivation: %w", err)}
 		}
 
 		childNode := node{
-			data:       *drvData,
+			data:       drvData,
 			parent:     parentNode,
 			expanded:   false,
 			children:   make([]*node, 0, 20),
@@ -106,7 +106,7 @@ func (node *node) install(flags flags) tea.Cmd {
 		var err error
 		drvPath := node.data.drvPath
 		drvOutput := node.data.output
-		err = BuildDerivation(drvPath, drvOutput, flags.caches, flags.publicKeys)
+		err = BuildDerivation(drvPath, drvOutput, flags)
 		if err != nil {
 			return installMsg{err: fmt.Errorf("error building drv from node: %v", err)}
 		}
