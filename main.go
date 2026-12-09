@@ -8,20 +8,28 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+const maxConcurrentEvals = 10
+
+var evalQueue = make(chan struct{}, maxConcurrentEvals)
+
 func main() {
-	fmt.Println("Evaluating the nix code...")
 	target, isFlake, isSystem, caches, publicKeys := getFlags()
+	fmt.Println("Evaluating the nix code...")
 	drvPath, err := GetDrvPath(target, isFlake, isSystem)
 	if err != nil {
 		log.Fatalf("error evaluating nix: %v", err)
 	}
 
-	fmt.Println("Starting Tui...")
+	fmt.Println("making model...")
 	m := newModel(drvPath, target, caches, publicKeys, isFlake, isSystem)
 
+	fmt.Println("Starting Tui...")
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
 		log.Fatal(err)
+	}
+	if m, ok := m.(model); ok && m.err != nil {
+		log.Fatalf("TUI exited with error: %v", m.err)
 	}
 }
 

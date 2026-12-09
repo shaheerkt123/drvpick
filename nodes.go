@@ -56,7 +56,7 @@ func createRootNode(drvPath, caches, publicKeys string) *node {
 	return &rootNode
 }
 
-func evalParents(grandParentNode *node) tea.Cmd {
+func (grandParentNode *node) evalParents() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, parentNode := range grandParentNode.children {
 		if parentNode.loaded {
@@ -73,8 +73,11 @@ func evalParents(grandParentNode *node) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func evaluateChild(parentNode *node, flags flags, drvPath, output string) tea.Cmd {
+func (parentNode *node) evaluateChild(drvPath, output string, flags flags) tea.Cmd {
 	return func() tea.Msg {
+		evalQueue <- struct{}{}
+
+		defer func() { <-evalQueue }()
 		var err error
 		drvData, err := EvaluateDrv(drvPath, output, flags.caches, flags.publicKeys)
 		if err != nil {
@@ -105,12 +108,12 @@ func getChildNodeAmount(inputs map[string][]string) int {
 	return total
 }
 
-func (m model) installNode(node *node) tea.Cmd {
+func (node *node) install(flags flags) tea.Cmd {
 	return func() tea.Msg {
 		var err error
 		drvPath := node.data.drvPath
 		drvOutput := node.data.output
-		err = BuildDerivation(drvPath, drvOutput, m.flags.caches, m.flags.publicKeys)
+		err = BuildDerivation(drvPath, drvOutput, flags.caches, flags.publicKeys)
 		if err != nil {
 			return installMsg{err: fmt.Errorf("error building drv from node: %v", err)}
 		}

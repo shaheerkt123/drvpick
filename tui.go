@@ -32,6 +32,7 @@ type model struct {
 	height       int
 	flags        flags
 	pendingEvals map[*node]int
+	err          error
 }
 
 type flags struct {
@@ -100,29 +101,32 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height - 1
 
 	case tea.KeyPressMsg:
-		n := m.visible[m.cursor]
+		selectedNode := m.visible[m.cursor]
 		switch msg.String() {
 		case "up", "k":
 			m.cursor = max(0, m.cursor-1)
 		case "down", "j":
 			m.cursor = min(len(m.visible)-1, m.cursor+1)
 		case "right", "l", "enter":
-			if len(n.children) > 0 && !n.expanded && n.loaded {
-				n.expanded = true
+			if len(selectedNode.children) > 0 && !selectedNode.expanded && selectedNode.loaded {
+				selectedNode.expanded = true
 				m.redraw()
-				return m, evalParents(n)
+				return m, selectedNode.evalParents()
 			}
 		case "left", "h":
-			if n.expanded {
-				n.expanded = false
+			if selectedNode.expanded {
+				selectedNode.expanded = false
 				m.redraw()
-			} else if n.parent != nil {
-				m.cursor = slices.Index(m.visible, n.parent)
+			} else if selectedNode.parent != nil {
+				m.cursor = slices.Index(m.visible, selectedNode.parent)
 			}
 
 		case "i":
+			if m.visible[m.cursor].Installing {
+				break
+			}
 			m.visible[m.cursor].Installing = true
-			return m, m.installNode(m.visible[m.cursor])
+			return m, m.visible[m.cursor].install(m.flags)
 
 		case "q", "ctrl+c":
 			return m, tea.Quit
@@ -130,12 +134,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.scroll()
 
 	case parentMsg:
+		if msg.children == 0 {
+			msg.parent.loaded = true
+		}
+
 		m.pendingEvals[msg.parent] = msg.children
 
 		var cmds []tea.Cmd
 		for drvPath, outputs := range msg.parent.data.inputs {
 			for _, output := range outputs {
-				cmds = append(cmds, evaluateChild(msg.parent, m.flags, drvPath, output))
+				cmds = append(cmds, msg.parent.evaluateChild(drvPath, output, m.flags))
 			}
 		}
 		return m, tea.Batch(cmds...)
@@ -158,14 +166,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.parent.children = append(msg.parent.children, msg.child)
 			pending, found := m.pendingEvals[msg.parent]
 			if found {
-				if pending <= 1 {
+				if pending == 1 {
 					msg.parent.loaded = true
 				} else {
 					m.pendingEvals[msg.parent] = pending - 1
 				}
 			} else {
 				fmt.Printf("orphan node!")
-				tea.Quit()
+				return m, tea.Quit
 			}
 		}
 
@@ -208,7 +216,7 @@ func (m model) View() tea.View {
 
 		installing := ""
 		if node.Installing {
-			installing = "installing..."
+			installing = " installing..."
 		}
 
 		s += strings.Repeat("  ", node.depth) + cursorColor + node.data.name + cacheString + cursorColorReset + loading + installing + "\n"
