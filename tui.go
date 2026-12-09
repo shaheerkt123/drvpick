@@ -20,7 +20,7 @@ type evalMsg struct {
 }
 
 type installMsg struct {
-	err error
+	err  error
 	node *node
 }
 
@@ -122,8 +122,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "i":
 			m.visible[m.cursor].Installing = true
-
 			return m, m.installNode(m.visible[m.cursor])
+
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
@@ -206,7 +206,12 @@ func (m model) View() tea.View {
 			loading = " " + "Loading..."
 		}
 
-		s += strings.Repeat("  ", node.depth) + cursorColor + node.data.name + cacheString + cursorColorReset + loading + "\n"
+		installing := ""
+		if node.Installing {
+			installing = "installing..."
+		}
+
+		s += strings.Repeat("  ", node.depth) + cursorColor + node.data.name + cacheString + cursorColorReset + loading + installing + "\n"
 	}
 	return tea.NewView("\n" + s + help)
 }
