@@ -92,7 +92,7 @@ func (m *model) scroll() {
 }
 
 func (m model) Init() tea.Cmd {
-	return nil
+	return m.makeRootsParents()
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -136,17 +136,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case parentMsg:
 		if msg.children == 0 {
 			msg.parent.loaded = true
-		}
+		} else {
+			m.pendingEvals[msg.parent] = msg.children
 
-		m.pendingEvals[msg.parent] = msg.children
-
-		var cmds []tea.Cmd
-		for drvPath, outputs := range msg.parent.data.inputs {
-			for _, output := range outputs {
-				cmds = append(cmds, msg.parent.evaluateChild(drvPath, output, m.flags))
+			var cmds []tea.Cmd
+			for drvPath, outputs := range msg.parent.data.inputs {
+				for _, output := range outputs {
+					cmds = append(cmds, msg.parent.evaluateChild(drvPath, output, m.flags))
+				}
 			}
+			return m, tea.Batch(cmds...)
 		}
-		return m, tea.Batch(cmds...)
 
 	case installMsg:
 		if msg.err != nil {

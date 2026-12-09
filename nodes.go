@@ -30,30 +30,23 @@ func createRootNode(drvPath, caches, publicKeys string) *node {
 		children: make([]*node, 0, 20),
 		expanded: false,
 		depth:    0,
+		loaded: false,
+		Installing: false,
 	}
-
-	for drvPath, outputs := range rootDrvData.inputs {
-		for _, output := range outputs {
-			childDrv, err := EvaluateDrv(drvPath, output, caches, publicKeys)
-			if err != nil {
-				log.Fatalf("error evaluating derivarion: %v", err)
-			}
-			childNode := node{
-				data:       *childDrv,
-				parent:     &rootNode,
-				children:   make([]*node, 0, 20),
-				expanded:   false,
-				depth:      rootNode.depth + 1,
-				loaded:     false,
-				Installing: false,
-			}
-			rootNode.children = append(rootNode.children, &childNode)
-		}
-	}
-
-	rootNode.loaded = true
-
 	return &rootNode
+}
+
+func (m model) makeRootsParents() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, root := range m.roots {
+		cmds = append(cmds, func() tea.Msg {
+			return parentMsg{
+				parent: root,
+				children: getChildNodeAmount(root.data.inputs),
+			}
+		})
+	}
+	return tea.Batch(cmds...)
 }
 
 func (grandParentNode *node) evalParents() tea.Cmd {
