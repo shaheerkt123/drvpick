@@ -148,6 +148,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		} else {
 			msg.node.Installing = false
+			return m, msg.node.revaluateNodeData(m.flags)
 		}
 
 	case evalMsg:

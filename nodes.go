@@ -90,6 +90,20 @@ func (parentNode *node) evaluateChild(drvPath, output string, flags flags) tea.C
 	}
 }
 
+func (node *node) revaluateNodeData(flags flags) tea.Cmd {
+	return func() tea.Msg {
+		drvPath := node.data.drvPath
+		output := node.data.output
+
+		drvData, err := EvaluateDrv(drvPath, output, flags)
+		if err != nil {
+			return evalMsg{err: fmt.Errorf("error re-evaluating node data: %w", err)}
+		}
+		node.data = drvData
+		return evalMsg{err: nil, parent: nil}
+	}
+}
+
 func getChildNodeAmount(inputs map[string][]string) int {
 	total := 0
 	for _, value := range inputs {
