@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const maxConcurrentEvals = 10
+const maxConcurrentEvals = 5
 
 var evalQueue = make(chan struct{}, maxConcurrentEvals)
 

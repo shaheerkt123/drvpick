@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -30,6 +31,7 @@ type model struct {
 	cursor       int
 	offset       int // scroll
 	height       int
+	width        int
 	flags        flags
 	pendingEvals map[*node]int
 	err          error
@@ -93,6 +95,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height - 1
+		m.width = msg.Width
 
 	case tea.KeyPressMsg:
 		selectedNode := m.visible[m.cursor]
@@ -179,7 +182,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) View() tea.View {
 	help := "k/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  ctrl+c/q Back"
-	s := ""
 	var printable []*node
 	if len(m.visible) > m.offset+m.height {
 		printable = m.visible[m.offset : m.offset+m.height]
@@ -187,6 +189,7 @@ func (m model) View() tea.View {
 		printable = m.visible[m.offset:]
 	}
 
+	var lines []string
 	for i, node := range printable {
 		cursorColor := ""
 		cursorColorReset := ""
@@ -213,7 +216,17 @@ func (m model) View() tea.View {
 			installing = " installing..."
 		}
 
-		s += strings.Repeat("  ", node.depth) + cursorColor + node.data.name + cacheString + cursorColorReset + loading + installing + "\n"
+		firstPart := strings.Repeat("  ", node.depth) + cursorColor + node.data.name
+		middle := m.width / 2
+		if utf8.RuneCountInString(firstPart) > middle {
+			firstPart = firstPart[:middle] + ".." + cursorColorReset
+		} else if numberOfCharactors := utf8.RuneCountInString(firstPart); numberOfCharactors < middle {
+		firstPart += strings.Repeat(" ", middle - numberOfCharactors)
+			firstPart += cursorColorReset
+		}
+
+		lines = append(lines, firstPart+cacheString+loading+installing)
 	}
-	return tea.NewView("\n" + s + help)
+
+	return tea.NewView("\n" + strings.Join(lines, "\n") + "\n" + help)
 }
