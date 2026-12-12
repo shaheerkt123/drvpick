@@ -8,13 +8,14 @@ import (
 )
 
 type node struct {
-	data       *DrvData
-	parent     *node
-	children   []*node
-	expanded   bool
-	depth      int
-	loaded     bool
-	Installing bool
+	data          *DrvData
+	parent        *node
+	children      []*node
+	expanded      bool
+	depth         int
+	loaded        bool
+	installing    bool
+	cancelInstall chan struct{}
 }
 
 func createRootNode(drvPath string, flags flags) *node {
@@ -25,13 +26,14 @@ func createRootNode(drvPath string, flags flags) *node {
 	}
 
 	rootNode := node{
-		data:       rootDrvData,
-		parent:     nil,
-		children:   make([]*node, 0, 20),
-		expanded:   false,
-		depth:      0,
-		loaded:     false,
-		Installing: false,
+		data:          rootDrvData,
+		parent:        nil,
+		children:      make([]*node, 0, 20),
+		expanded:      false,
+		depth:         0,
+		loaded:        false,
+		installing:    false,
+		cancelInstall: make(chan struct{}),
 	}
 	return &rootNode
 }
@@ -78,13 +80,14 @@ func (parentNode *node) evaluateChild(drvPath, output string, flags flags) tea.C
 		}
 
 		childNode := node{
-			data:       drvData,
-			parent:     parentNode,
-			expanded:   false,
-			children:   make([]*node, 0, 20),
-			depth:      parentNode.depth + 1,
-			loaded:     false,
-			Installing: false,
+			data:          drvData,
+			parent:        parentNode,
+			expanded:      false,
+			children:      make([]*node, 0, 20),
+			depth:         parentNode.depth + 1,
+			loaded:        false,
+			installing:    false,
+			cancelInstall: make(chan struct{}),
 		}
 		return evalMsg{parent: parentNode, child: &childNode, err: err}
 	}
@@ -100,7 +103,7 @@ func (node *node) revaluateNodeData(flags flags) tea.Cmd {
 			return evalMsg{err: fmt.Errorf("error re-evaluating node data: %w", err)}
 		}
 		node.data = drvData
-		return evalMsg{err: nil, parent: nil}
+		return redrawMsg{}
 	}
 }
 
@@ -120,7 +123,7 @@ func (node *node) install(flags flags) tea.Cmd {
 		var err error
 		drvPath := node.data.drvPath
 		drvOutput := node.data.output
-		err = BuildDerivation(drvPath, drvOutput, flags)
+		err = BuildDerivation(drvPath, drvOutput, flags, node.cancelInstall)
 		if err != nil {
 			return installMsg{err: fmt.Errorf("error building drv from node: %v", err)}
 		}

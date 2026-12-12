@@ -173,11 +173,35 @@ func outputCacheSize(outPath string, flags flags) (string, error) {
 	}
 }
 
-func BuildDerivation(drvPath, specificOutput string, flags flags) error {
+func BuildDerivation(drvPath, specificOutput string, flags flags, cancelInstallation chan struct{}) error {
 	cmd := exec.Command("nix", "build", drvPath+"^"+specificOutput,
 		"--option", "substituters", flags.caches,
-		"--option", "trusted-public-keys", flags.publicKeys)
+		"--option", "trusted-public-keys", flags.publicKeys,
+	)
 
-	_, err := cmd.Output()
-	return err
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("error starting the installation command: %w", err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.Wait()
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("error executing installation command: %w", <-done)
+		}
+
+		return nil
+
+	case <-cancelInstallation:
+		if err := cmd.Process.Kill(); err != nil {
+			return fmt.Errorf("error stopping installation command: %w", err)
+		}
+
+		return nil
+
+	}
 }

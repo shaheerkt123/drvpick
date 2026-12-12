@@ -25,6 +25,8 @@ type installMsg struct {
 	node *node
 }
 
+type redrawMsg struct{}
+
 type model struct {
 	roots        []*node
 	visible      []*node // rebuilt after any expand/collapse/load
@@ -119,12 +121,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case "i":
-			if m.visible[m.cursor].Installing {
+			if selectedNode.installing {
 				break
 			}
-			m.visible[m.cursor].Installing = true
-			return m, m.visible[m.cursor].install(m.flags)
+			selectedNode.installing = true
+			return m, selectedNode.install(m.flags)
 
+		case "x":
+			if selectedNode.installing {
+				return m, func() tea.Msg {
+					selectedNode.cancelInstall <- struct{}{}
+					return redrawMsg{}
+				}
+			}
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
@@ -150,9 +159,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			fmt.Printf("error when installing nodes: %v", msg.err)
 			return m, tea.Quit
 		} else {
-			msg.node.Installing = false
+			msg.node.installing = false
 			return m, msg.node.revaluateNodeData(m.flags)
 		}
+
+	case redrawMsg:
+		m.redraw()
 
 	case evalMsg:
 		if msg.err != nil {
@@ -181,7 +193,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() tea.View {
-	help := "k/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  ctrl+c/q Back"
+	help := "k/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  x cancel installation  ·  ctrl+c/q Back"
 	var printable []*node
 	if len(m.visible) > m.offset+m.height {
 		printable = m.visible[m.offset : m.offset+m.height]
@@ -212,7 +224,7 @@ func (m model) View() tea.View {
 		}
 
 		installing := ""
-		if node.Installing {
+		if node.installing {
 			installing = " installing..."
 		}
 
@@ -221,7 +233,7 @@ func (m model) View() tea.View {
 		if utf8.RuneCountInString(firstPart) > middle {
 			firstPart = firstPart[:middle] + ".." + cursorColorReset
 		} else if numberOfCharactors := utf8.RuneCountInString(firstPart); numberOfCharactors < middle {
-		firstPart += strings.Repeat(" ", middle - numberOfCharactors)
+			firstPart += strings.Repeat(" ", middle-numberOfCharactors)
 			firstPart += cursorColorReset
 		}
 
