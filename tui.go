@@ -1,10 +1,10 @@
 package main
 
 import (
+	"charm.land/lipgloss/v2"
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -46,6 +46,18 @@ type flags struct {
 	isFlake    bool
 	isSystem   bool
 }
+
+var (
+	ItemStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#E6C875"))
+
+	selectedItemStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("#04B575"))
+
+	helpStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#A1A1AA")).
+			Italic(true)
+)
 
 func newModel(drvPath string, flags flags) tea.Model {
 
@@ -193,7 +205,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() tea.View {
-	help := "k/↑ Move up  ·  j/↓ Move down  ·  l/enter/→ Expand  ·  i Install  ·  x cancel installation  ·  ctrl+c/q Back"
+	help := helpStyle.Render("k/↑ Move up • j/↓ Move down • l/enter/→ Expand • i Install  •  x cancel installation  •  ctrl+c/q Back")
 	var printable []*node
 	if len(m.visible) > m.offset+m.height {
 		printable = m.visible[m.offset : m.offset+m.height]
@@ -203,19 +215,22 @@ func (m model) View() tea.View {
 
 	var lines []string
 	for i, node := range printable {
-		cursorColor := ""
-		cursorColorReset := ""
+		firstPart := ""
 		if m.cursor == m.offset+i {
-			cursorColor = "\033[47;30m" // black text and white background
-			cursorColorReset = "\033[0m"
+			firstPart = selectedItemStyle.
+				Bold(true).
+				Render("> " + node.data.name)
+		} else {
+			firstPart = ItemStyle.
+				Bold(true).
+				Render("  " + node.data.name)
 		}
-		cacheString := ""
+
+		cacheString := "[build]"
 		if node.data.isInStore {
 			cacheString = "[store]"
 		} else if node.data.isInCaches {
 			cacheString = "[caches]" + " " + node.data.size
-		} else {
-			cacheString = "[build]"
 		}
 
 		loading := ""
@@ -225,19 +240,10 @@ func (m model) View() tea.View {
 
 		installing := ""
 		if node.installing {
-			installing = " installing..."
+			installing = " " + "installing..."
 		}
 
-		firstPart := strings.Repeat("  ", node.depth) + cursorColor + node.data.name
-		middle := m.width / 2
-		if utf8.RuneCountInString(firstPart) > middle {
-			firstPart = firstPart[:middle] + ".." + cursorColorReset
-		} else if numberOfCharactors := utf8.RuneCountInString(firstPart); numberOfCharactors < middle {
-			firstPart += strings.Repeat(" ", middle-numberOfCharactors)
-			firstPart += cursorColorReset
-		}
-
-		lines = append(lines, firstPart+cacheString+loading+installing)
+		lines = append(lines, strings.Repeat("  ", node.depth)+firstPart+cacheString+loading+installing)
 	}
 
 	return tea.NewView("\n" + strings.Join(lines, "\n") + "\n" + help)
