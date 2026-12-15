@@ -8,16 +8,22 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const maxConcurrentEvals = 5
+const maxConcurrentEvals = 30
 
 var evalQueue = make(chan struct{}, maxConcurrentEvals)
 
 func main() {
-	flags := getFlags()
-	fmt.Println("Evaluating the nix code...")
-	drvPath, err := GetDrvPath(flags)
-	if err != nil {
-		log.Fatalf("error evaluating nix: %v", err)
+	drvPath := ""
+	flags, derivation := getFlags()
+	if *derivation == "" {
+		fmt.Println("Evaluating the nix code...")
+		var err error
+		drvPath, err = GetDrvPath(flags)
+		if err != nil {
+			log.Fatalf("error evaluating nix: %v", err)
+		}
+	} else {
+		drvPath = *derivation
 	}
 
 	fmt.Println("making model...")
@@ -33,7 +39,8 @@ func main() {
 	}
 }
 
-func getFlags() flags {
+func getFlags() (flags, *string) {
+	derivation := flag.String("drv", "", "specify the prevaluated derivation file you want to use")
 	isSystem := flag.Bool("nixos", false, "specify if the nix code is a nixos")
 	isFlake := flag.Bool("flake", false, "specify if the nix code is a flake")
 	caches := flag.String("c", "https://cache.nixos.org", "specify caches as a single string splitted by space")
@@ -44,13 +51,16 @@ func getFlags() flags {
 
 	target := flag.Arg(0)
 	if target == "" {
-		log.Fatal("please provide Nix target")
+		if *derivation == "" {
+			log.Fatal("please provide Nix target")
+		}
 	}
+
 	return flags{
 		target:     target,
 		caches:     *caches,
 		publicKeys: *publicKeys,
 		isFlake:    *isFlake,
 		isSystem:   *isSystem,
-	}
+	}, derivation
 }
