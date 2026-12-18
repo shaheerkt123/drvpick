@@ -39,14 +39,6 @@ type model struct {
 	err          error
 }
 
-type flags struct {
-	target     string
-	caches     string
-	publicKeys string
-	isFlake    bool
-	isSystem   bool
-}
-
 var (
 	ItemStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#E6C875"))

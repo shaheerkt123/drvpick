@@ -8,6 +8,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+type flags struct {
+	target     string
+	caches     string
+	publicKeys string
+	isFlake    bool
+	isSystem   bool
+	nixpkgs    string
+}
 const maxConcurrentEvals = 30
 
 var evalQueue = make(chan struct{}, maxConcurrentEvals)
